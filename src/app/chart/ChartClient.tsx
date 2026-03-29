@@ -98,12 +98,26 @@ export default function ChartClient() {
     const loadData = async () => {
       setLoading(true);
       fetchSignalData(symbol);
-      const res = await fetch(`/api/stock?symbol=${symbol}`);
+
+      // ✅ Fix symbol automatically
+      const normalizedSymbol =
+        symbol.includes(".") || symbol === symbol.toUpperCase()
+          ? symbol
+          : symbol + ".NS";
+
+      const res = await fetch(`/api/stocks?symbol=${normalizedSymbol}`);
+
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data)) series.setData(data);
-        chart.timeScale().fitContent();
+
+        if (data.chart && data.chart.length > 0) {
+          series.setData(data.chart);
+          chart.timeScale().fitContent();
+        } else {
+          console.warn("No chart data received");
+        }
       }
+
       setLoading(false);
     };
 
