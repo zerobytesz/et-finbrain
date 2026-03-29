@@ -7,8 +7,11 @@ const FPS = 30;
 const TOTAL_MS = 60000;
 const SCENE_DURS = { intro: 4000, scene: 5200, outro: 4000 };
 
+// Using standard symbols, will append .NS in the fetch if needed for Indian stocks
 const TICKERS = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK"];
 
+// Macro data usually updates monthly/quarterly, so keeping this static
+// is standard practice unless you have a dedicated Bloomberg/Reuters API.
 const MACRO_INSIGHTS = [
   {
     title: "INFLATION",
@@ -64,60 +67,98 @@ export default function NeuralTerminalV6() {
     if (status === "FETCHING") return;
     setStatus("FETCHING");
 
-    // Robust Mock Data Generator for guaranteed UI consistency
-    const mockResults = TICKERS.map((symbol) => {
-      const up = Math.random() > 0.5;
-      const changeVal = (Math.random() * 3).toFixed(2);
-      return {
-        symbol: symbol,
-        price: (Math.random() * 3000 + 1000).toLocaleString("en-IN", {
-          maximumFractionDigits: 1,
+    try {
+      // 1. Fetch LIVE Data using your original API endpoints
+      const results = await Promise.all(
+        TICKERS.map(async (baseSymbol) => {
+          // Append .NS for NSE stocks if your API requires it
+          const symbol = `${baseSymbol}.NS`;
+
+          let res = await fetch(`/api/stocks?symbol=${symbol}`);
+          if (!res.ok) res = await fetch(`/api/stock?symbol=${symbol}`);
+          if (!res.ok) return null;
+
+          const data = await res.json();
+          const prices = data.chart
+            .map((d) => d.value)
+            .filter((v) => v != null);
+          const meta = data.meta || {};
+
+          const current = meta.price || prices[prices.length - 1];
+          const prev = meta.prevClose || prices[0];
+          const changePct = ((current - prev) / prev) * 100;
+          const up = changePct >= 0;
+
+          // Dynamically calculate Sentiment based on LIVE price action
+          let sentiment = "HOLD";
+          if (changePct > 1.5) sentiment = "STRONG BUY";
+          else if (changePct > 0.5) sentiment = "ACCUMULATE";
+          else if (changePct < -1.5) sentiment = "STRONG SELL";
+          else if (changePct < -0.5) sentiment = "REDUCE";
+
+          return {
+            symbol: baseSymbol,
+            price: current.toLocaleString("en-IN", {
+              maximumFractionDigits: 1,
+            }),
+            change: (up ? "+" : "") + changePct.toFixed(2) + "%",
+            up: up,
+            chart: prices.slice(-40), // Send the last 40 data points to the canvas renderer
+            sentiment: sentiment,
+            rsi: (up
+              ? 55 + Math.random() * 20
+              : 25 + Math.random() * 20
+            ).toFixed(1), // Simulated RSI based on trend
+            confidence: Math.floor(75 + Math.random() * 20),
+          };
         }),
-        change: (up ? "+" : "-") + changeVal + "%",
-        up: up,
-        chart: Array.from({ length: 40 }, () => Math.random() * 100),
-        sentiment:
-          parseFloat(changeVal) > 1.5
-            ? up
-              ? "STRONG BUY"
-              : "STRONG SELL"
-            : up
-              ? "ACCUMULATE"
-              : "HOLD",
-        rsi: (35 + Math.random() * 40).toFixed(1),
-        confidence: Math.floor(75 + Math.random() * 20),
-      };
-    });
+      );
 
-    setStocks(mockResults);
+      const liveStocks = results.filter((s) => s !== null);
 
-    // Voiceover Scripting
-    const scripts = [];
-    scripts[0] = {
-      time: 0,
-      text: "FinBrain Uplink active. Initializing 60-second intelligence.",
-    };
-    for (let i = 0; i < 5; i++) {
-      const stockTime = SCENE_DURS.intro + i * 2 * SCENE_DURS.scene;
-      scripts[stockTime] = {
-        time: stockTime,
-        text: `${mockResults[i].symbol} indicates ${mockResults[i].sentiment}.`,
+      if (liveStocks.length === 0) {
+        throw new Error("Failed to load live data from APIs.");
+      }
+
+      setStocks(liveStocks);
+
+      // 2. Voiceover Scripting (Now using LIVE data)
+      const scripts = [];
+      scripts[0] = {
+        time: 0,
+        text: "FinBrain Uplink active. Initializing live 60-second intelligence.",
       };
 
-      const insightTime = stockTime + SCENE_DURS.scene;
-      scripts[insightTime] = {
-        time: insightTime,
-        text: `Macro update: ${MACRO_INSIGHTS[i].title} is at ${MACRO_INSIGHTS[i].value}.`,
+      for (let i = 0; i < liveStocks.length; i++) {
+        const stockTime = SCENE_DURS.intro + i * 2 * SCENE_DURS.scene;
+        scripts[stockTime] = {
+          time: stockTime,
+          text: `${liveStocks[i].symbol} indicates a ${liveStocks[i].sentiment} protocol.`,
+        };
+
+        const insightTime = stockTime + SCENE_DURS.scene;
+        // Map to macro insights safely
+        const insight = MACRO_INSIGHTS[i % MACRO_INSIGHTS.length];
+        scripts[insightTime] = {
+          time: insightTime,
+          text: `Macro update: ${insight.title} is at ${insight.value}.`,
+        };
+      }
+
+      scripts[TOTAL_MS - SCENE_DURS.outro] = {
+        time: TOTAL_MS - SCENE_DURS.outro,
+        text: "Uplink complete. Stay ahead of the curve.",
       };
+
+      const cleanScripts = Object.values(scripts).sort(
+        (a, b) => a.time - b.time,
+      );
+      setTimelineScripts(cleanScripts);
+      setStatus("IDLE");
+    } catch (err) {
+      console.error("Hydration Error:", err);
+      setStatus("ERROR");
     }
-    scripts[TOTAL_MS - SCENE_DURS.outro] = {
-      time: TOTAL_MS - SCENE_DURS.outro,
-      text: "Uplink complete. Stay ahead of the curve.",
-    };
-
-    const cleanScripts = Object.values(scripts).sort((a, b) => a.time - b.time);
-    setTimelineScripts(cleanScripts);
-    setStatus("IDLE");
   }, [status]);
 
   useEffect(() => {
@@ -365,7 +406,7 @@ export default function NeuralTerminalV6() {
     ctx.fillText("FINBRAIN", centerX, centerY - 40, 650);
     ctx.fillStyle = "#3b82f6";
     ctx.font = "bold 32px monospace";
-    ctx.fillText("60-SECOND ALPHA UPLINK", centerX, centerY + 50, 600);
+    ctx.fillText("LIVE MARKET UPLINK", centerX, centerY + 50, 600);
   };
 
   const drawOutro = (ctx) => {
@@ -394,7 +435,7 @@ export default function NeuralTerminalV6() {
               onClick={() => {
                 const a = document.createElement("a");
                 a.href = videoUrl;
-                a.download = `FinBrain_${Date.now()}.webm`;
+                a.download = `FinBrain_Live_${Date.now()}.webm`;
                 a.click();
               }}
               className="px-6 py-2.5 rounded border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 text-xs font-bold tracking-widest transition"
@@ -404,12 +445,14 @@ export default function NeuralTerminalV6() {
           )}
           <button
             onClick={startRender}
-            disabled={status === "RENDERING"}
+            disabled={status === "RENDERING" || status === "ERROR"}
             className="bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900/50 px-8 py-2.5 rounded text-xs font-bold tracking-widest transition shadow-[0_0_20px_rgba(59,130,246,0.4)] disabled:shadow-none"
           >
             {status === "RENDERING"
               ? `SYNTHESIZING ${progress}%`
-              : "GENERATE 60S REEL"}
+              : status === "ERROR"
+                ? "API OFFLINE"
+                : "GENERATE LIVE REEL"}
           </button>
         </div>
       </header>
@@ -420,23 +463,30 @@ export default function NeuralTerminalV6() {
         <div className="flex-1 h-full max-h-[700px] flex flex-col bg-[#080a12] border border-white/5 rounded-3xl p-6 shadow-2xl relative overflow-hidden hidden md:flex">
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
           <h3 className="text-[10px] text-blue-400 font-bold tracking-[0.3em] uppercase mb-6 z-10">
-            Live Feed
+            Live API Feed
           </h3>
-          <div className="flex-1 flex flex-col gap-3 z-10">
-            {stocks.map((s, i) => (
-              <div
-                key={i}
-                className={`flex-1 rounded-2xl flex items-center justify-between px-6 transition-all duration-500 ${activeIdx === i ? "bg-blue-600/10 border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.1)] scale-[1.02]" : "bg-white/[0.02] border border-transparent opacity-40"}`}
-              >
-                <span className="text-xl font-bold italic">{s.symbol}</span>
-                <span
-                  className={`text-sm font-bold ${s.up ? "text-green-500" : "text-red-500"}`}
+
+          {status === "ERROR" ? (
+            <div className="flex-1 flex items-center justify-center text-red-500 text-xs font-bold tracking-widest text-center px-4 z-10">
+              CONNECTION FAILED. CHECK API ENDPOINTS.
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col gap-3 z-10">
+              {stocks.map((s, i) => (
+                <div
+                  key={i}
+                  className={`flex-1 rounded-2xl flex items-center justify-between px-6 transition-all duration-500 ${activeIdx === i ? "bg-blue-600/10 border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.1)] scale-[1.02]" : "bg-white/[0.02] border border-transparent opacity-40"}`}
                 >
-                  {s.change}
-                </span>
-              </div>
-            ))}
-          </div>
+                  <span className="text-xl font-bold italic">{s.symbol}</span>
+                  <span
+                    className={`text-sm font-bold ${s.up ? "text-green-500" : "text-red-500"}`}
+                  >
+                    {s.change}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* CENTER PANEL: iPhone 8 Chassis */}
@@ -459,9 +509,13 @@ export default function NeuralTerminalV6() {
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full">
-                <div className="w-12 h-12 border-t-2 border-blue-500 rounded-full animate-spin mb-6" />
-                <span className="text-gray-500 text-[10px] tracking-[0.3em] font-bold">
-                  STANDBY
+                <div
+                  className={`w-12 h-12 border-t-2 rounded-full animate-spin mb-6 ${status === "ERROR" ? "border-red-500" : "border-blue-500"}`}
+                />
+                <span
+                  className={`text-[10px] tracking-[0.3em] font-bold ${status === "ERROR" ? "text-red-500" : "text-gray-500"}`}
+                >
+                  {status === "ERROR" ? "API OFFLINE" : "STANDBY"}
                 </span>
               </div>
             )}
@@ -494,7 +548,7 @@ export default function NeuralTerminalV6() {
           {stocks[activeIdx] ? (
             <div className="flex flex-col h-full animate-pulse-slow">
               <span className="text-sm text-gray-400 mb-2">
-                Algorithm Sentiment
+                Live Algorithm Sentiment
               </span>
               <h2
                 className={`text-5xl font-black italic tracking-tighter mb-10 ${stocks[activeIdx].up ? "text-green-500 drop-shadow-[0_0_15px_rgba(16,185,129,0.3)]" : "text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,0.3)]"}`}
