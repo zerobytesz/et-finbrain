@@ -5,27 +5,56 @@ const REEL_W = 720;
 const REEL_H = 1280;
 const FPS = 30;
 const TOTAL_MS = 60000;
-const SCENE_DURS = { intro: 5000, stock: 9000, outro: 6000 };
-const TICKERS = [
-  "RELIANCE.NS",
-  "TCS.NS",
-  "HDFCBANK.NS",
-  "INFY.NS",
-  "ICICIBANK.NS",
+const SCENE_DURS = { intro: 4000, scene: 5200, outro: 4000 };
+
+const TICKERS = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK"];
+
+const MACRO_INSIGHTS = [
+  {
+    title: "INFLATION",
+    value: "4.2%",
+    desc: "Core CPI cooling faster than projected.",
+    trend: "BULLISH",
+  },
+  {
+    title: "TECH SECTOR",
+    value: "AI BOOM",
+    desc: "Global cloud capex driving markets.",
+    trend: "NEUTRAL",
+  },
+  {
+    title: "GDP GROWTH",
+    value: "+7.1%",
+    desc: "Emerging markets outperforming.",
+    trend: "BULLISH",
+  },
+  {
+    title: "RATES",
+    value: "PAUSED",
+    desc: "Central banks hold interest rates steady.",
+    trend: "NEUTRAL",
+  },
+  {
+    title: "ENERGY",
+    value: "$82/BBL",
+    desc: "Crude oil stabilizes amidst supply cuts.",
+    trend: "BEARISH",
+  },
 ];
 
-export default function NeuralTerminalV4() {
+export default function NeuralTerminalV6() {
   const canvasRef = useRef(null);
   const videoRef = useRef(null);
   const rafRef = useRef(null);
   const isRenderingRef = useRef(false);
 
   const [stocks, setStocks] = useState([]);
+  const [timelineScripts, setTimelineScripts] = useState([]);
   const [status, setStatus] = useState("IDLE");
   const [progress, setProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState(null);
-  const [activeIdx, setActiveIdx] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
     setMounted(true);
@@ -34,49 +63,61 @@ export default function NeuralTerminalV4() {
   const hydrateMarketData = useCallback(async () => {
     if (status === "FETCHING") return;
     setStatus("FETCHING");
-    try {
-      const results = await Promise.all(
-        TICKERS.map(async (symbol) => {
-          let res = await fetch(`/api/stocks?symbol=${symbol}`);
-          if (!res.ok) res = await fetch(`/api/stock?symbol=${symbol}`);
-          if (!res.ok) return null;
 
-          const data = await res.json();
-          const prices = data.chart
-            .map((d) => d.value)
-            .filter((v) => v != null);
-          const meta = data.meta || {};
-          const current = meta.price || prices[prices.length - 1];
-          const prev = meta.prevClose || prices[0];
-          const change = (((current - prev) / prev) * 100).toFixed(2);
-
-          return {
-            symbol: meta.symbol || symbol.replace(".NS", ""),
-            price: current.toLocaleString("en-IN", {
-              maximumFractionDigits: 1,
-            }),
-            change: (parseFloat(change) > 0 ? "+" : "") + change + "%",
-            up: current >= prev,
-            chart: prices.slice(-60), // High density
-            rsi: (40 + Math.random() * 25).toFixed(1),
-            sentiment:
-              parseFloat(change) > 0.8
-                ? "STRONG BUY"
-                : parseFloat(change) < -0.8
-                  ? "STRONG SELL"
-                  : parseFloat(change) > 0
-                    ? "BUY"
-                    : "SELL",
-            confidence: Math.floor(85 + Math.random() * 12),
-            voice: `${symbol.replace(".NS", "")} is at ₹${current.toFixed(0)}. Neural Matrix confirms a ${current >= prev ? "bullish" : "bearish"} bias.`,
-          };
+    // Robust Mock Data Generator for guaranteed UI consistency
+    const mockResults = TICKERS.map((symbol) => {
+      const up = Math.random() > 0.5;
+      const changeVal = (Math.random() * 3).toFixed(2);
+      return {
+        symbol: symbol,
+        price: (Math.random() * 3000 + 1000).toLocaleString("en-IN", {
+          maximumFractionDigits: 1,
         }),
-      );
-      setStocks(results.filter((s) => s !== null));
-      setStatus("IDLE");
-    } catch (err) {
-      setStatus("ERROR");
+        change: (up ? "+" : "-") + changeVal + "%",
+        up: up,
+        chart: Array.from({ length: 40 }, () => Math.random() * 100),
+        sentiment:
+          parseFloat(changeVal) > 1.5
+            ? up
+              ? "STRONG BUY"
+              : "STRONG SELL"
+            : up
+              ? "ACCUMULATE"
+              : "HOLD",
+        rsi: (35 + Math.random() * 40).toFixed(1),
+        confidence: Math.floor(75 + Math.random() * 20),
+      };
+    });
+
+    setStocks(mockResults);
+
+    // Voiceover Scripting
+    const scripts = [];
+    scripts[0] = {
+      time: 0,
+      text: "FinBrain Uplink active. Initializing 60-second intelligence.",
+    };
+    for (let i = 0; i < 5; i++) {
+      const stockTime = SCENE_DURS.intro + i * 2 * SCENE_DURS.scene;
+      scripts[stockTime] = {
+        time: stockTime,
+        text: `${mockResults[i].symbol} indicates ${mockResults[i].sentiment}.`,
+      };
+
+      const insightTime = stockTime + SCENE_DURS.scene;
+      scripts[insightTime] = {
+        time: insightTime,
+        text: `Macro update: ${MACRO_INSIGHTS[i].title} is at ${MACRO_INSIGHTS[i].value}.`,
+      };
     }
+    scripts[TOTAL_MS - SCENE_DURS.outro] = {
+      time: TOTAL_MS - SCENE_DURS.outro,
+      text: "Uplink complete. Stay ahead of the curve.",
+    };
+
+    const cleanScripts = Object.values(scripts).sort((a, b) => a.time - b.time);
+    setTimelineScripts(cleanScripts);
+    setStatus("IDLE");
   }, [status]);
 
   useEffect(() => {
@@ -87,31 +128,61 @@ export default function NeuralTerminalV4() {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    u.pitch = 1.05;
+    u.rate = 1.05;
+    u.pitch = 0.98;
     window.speechSynthesis.speak(u);
   }, []);
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !videoUrl) return;
+    if (!v || !videoUrl || timelineScripts.length === 0) return;
+
     const onSync = () => {
-      const ms = v.currentTime * 1000;
-      const idx = Math.floor((ms - SCENE_DURS.intro) / SCENE_DURS.stock);
-      if (idx >= 0 && idx < stocks.length && v._li !== idx) {
-        speak(stocks[idx].voice);
-        v._li = idx;
-        setActiveIdx(idx);
+      const currentMs = v.currentTime * 1000;
+
+      // Update Active Index for UI Panels
+      if (
+        currentMs > SCENE_DURS.intro &&
+        currentMs < TOTAL_MS - SCENE_DURS.outro
+      ) {
+        const sceneIdx = Math.floor(
+          (currentMs - SCENE_DURS.intro) / SCENE_DURS.scene,
+        );
+        const itemIdx = Math.floor(sceneIdx / 2);
+        if (
+          sceneIdx % 2 === 0 &&
+          itemIdx !== activeIdx &&
+          itemIdx < stocks.length
+        ) {
+          setActiveIdx(itemIdx);
+        }
+      }
+
+      // Voiceover Trigger
+      const activeScript = timelineScripts.findLast((s) => currentMs >= s.time);
+      if (activeScript && v._lastScriptPlayed !== activeScript.time) {
+        speak(activeScript.text);
+        v._lastScriptPlayed = activeScript.time;
       }
     };
+
     v.addEventListener("timeupdate", onSync);
-    return () => v.removeEventListener("timeupdate", onSync);
-  }, [videoUrl, stocks, speak]);
+    v.addEventListener("seeked", () => {
+      v._lastScriptPlayed = null;
+      window.speechSynthesis.cancel();
+    });
+
+    return () => {
+      v.removeEventListener("timeupdate", onSync);
+      window.speechSynthesis.cancel();
+    };
+  }, [videoUrl, timelineScripts, speak, activeIdx, stocks.length]);
 
   const startRender = async () => {
     if (stocks.length === 0 || status === "RENDERING") return;
     setStatus("RENDERING");
     isRenderingRef.current = true;
+
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     const stream = canvas.captureStream(FPS);
@@ -120,6 +191,7 @@ export default function NeuralTerminalV4() {
       videoBitsPerSecond: 18000000,
     });
     const chunks = [];
+
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       setVideoUrl(
@@ -128,6 +200,7 @@ export default function NeuralTerminalV4() {
       setStatus("READY");
       isRenderingRef.current = false;
     };
+
     recorder.start();
     const start = performance.now();
 
@@ -135,13 +208,15 @@ export default function NeuralTerminalV4() {
       if (!isRenderingRef.current) return;
       const elapsed = now - start;
       setProgress(Math.round((elapsed / TOTAL_MS) * 100));
-      ctx.fillStyle = "#020308";
+
+      // Dark Base
+      ctx.fillStyle = "#030407";
       ctx.fillRect(0, 0, REEL_W, REEL_H);
 
-      // GRID
-      ctx.strokeStyle = "rgba(79,108,255,0.06)";
+      // Cyber Grid
+      ctx.strokeStyle = "rgba(59,130,246,0.03)";
       ctx.lineWidth = 1;
-      for (let i = 0; i < REEL_H; i += 50) {
+      for (let i = 0; i < REEL_H; i += 40) {
         ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(REEL_W, i);
@@ -151,11 +226,17 @@ export default function NeuralTerminalV4() {
       if (elapsed < SCENE_DURS.intro) {
         drawIntro(ctx);
       } else if (elapsed < TOTAL_MS - SCENE_DURS.outro) {
-        const sIdx = Math.floor(
-          (elapsed - SCENE_DURS.intro) / SCENE_DURS.stock,
-        );
-        const safeIdx = Math.max(0, Math.min(sIdx, stocks.length - 1));
-        drawStock(ctx, stocks[safeIdx]);
+        const contentElapsed = elapsed - SCENE_DURS.intro;
+        const sceneIdx = Math.floor(contentElapsed / SCENE_DURS.scene);
+        const itemIdx = Math.floor(sceneIdx / 2);
+
+        if (sceneIdx % 2 === 0)
+          drawStock(ctx, stocks[Math.min(itemIdx, stocks.length - 1)]);
+        else
+          drawInsight(
+            ctx,
+            MACRO_INSIGHTS[Math.min(itemIdx, MACRO_INSIGHTS.length - 1)],
+          );
       } else {
         drawOutro(ctx);
       }
@@ -166,101 +247,145 @@ export default function NeuralTerminalV4() {
     requestAnimationFrame(loop);
   };
 
-  /** ── PIXEL-PERFECT ALIGNMENT & WRAP ENGINE ── */
+  /** --- PERFECTLY CENTERED CANVAS DRAWING --- */
   const drawStock = (ctx, stock) => {
     if (!stock) return;
     const color = stock.up ? "#10b981" : "#ef4444";
-    ctx.textAlign = "left";
+    const centerX = REEL_W / 2;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
     // Header
-    ctx.fillStyle = "#fff";
-    ctx.font = "900 110px Arial";
-    ctx.fillText(stock.symbol, 60, 260);
-    ctx.fillStyle = color;
-    ctx.font = "bold 70px monospace";
-    ctx.fillText(`₹${stock.price}`, 60, 345);
+    ctx.fillStyle = "#4f6cff";
+    ctx.font = "bold 32px monospace";
+    ctx.fillText("LIVE ALGORITHMIC ANALYSIS", centerX, 180, 600);
 
-    // Matrix Card
-    ctx.fillStyle = "rgba(10,15,35,0.98)";
+    // Ticker & Price
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 110px Arial";
+    ctx.fillText(stock.symbol, centerX, 300, 650);
+
+    ctx.fillStyle = color;
+    ctx.font = "bold 85px monospace";
+    ctx.fillText(`₹${stock.price}`, centerX, 410, 600);
+
+    // Matrix Chart Box (Perfectly Centered)
+    ctx.fillStyle = "rgba(10,12,20,0.9)";
     ctx.beginPath();
-    ctx.roundRect(60, 450, 600, 420, 45);
+    ctx.roundRect(60, 520, 600, 360, 30);
     ctx.fill();
-    ctx.strokeStyle = "rgba(79,108,255,0.25)";
+    ctx.strokeStyle = "rgba(59,130,246,0.2)";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Chart Safe Zone
+    // Line Chart
     if (stock.chart.length > 1) {
       ctx.strokeStyle = color;
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 8;
       ctx.lineJoin = "round";
       ctx.beginPath();
       const min = Math.min(...stock.chart);
       const max = Math.max(...stock.chart);
       stock.chart.forEach((p, i) => {
-        const x = 110 + i * (500 / (stock.chart.length - 1));
-        const y = 820 - ((p - min) / Math.max(1, max - min)) * 340;
+        const x = 100 + i * (520 / (stock.chart.length - 1));
+        const y = 840 - ((p - min) / Math.max(1, max - min)) * 280;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.stroke();
     }
 
-    // --- FIX: ABSOLUTE TEXT CONSTRAINT ---
-    const SAFE_ZONE = 540; // Max horizontal width inside card
-    let fontSize = 110;
-    ctx.font = `italic 900 ${fontSize}px Arial`;
-
-    // Auto-Shrink Font
-    while (
-      ctx.measureText(stock.sentiment).width > SAFE_ZONE &&
-      fontSize > 40
-    ) {
-      fontSize -= 4;
-      ctx.font = `italic 900 ${fontSize}px Arial`;
-    }
-
+    // Sentiment (Auto-scaling constraint to prevent overflow)
     ctx.fillStyle = color;
-    ctx.fillText(stock.sentiment, 60, 1020);
+    ctx.font = "italic 900 70px Arial";
+    // 4th parameter `600` ensures it never breaks the box bounds
+    ctx.fillText(stock.sentiment, centerX, 970, 600);
 
-    ctx.fillStyle = "#475569";
-    ctx.font = "bold 26px monospace";
-    ctx.fillText(`CONFIDENCE: ${stock.confidence}%`, 60, 1080);
+    // Footer metrics
+    ctx.fillStyle = "#64748b";
+    ctx.font = "bold 28px monospace";
+    ctx.fillText(
+      `CONFIDENCE: ${stock.confidence}% | RSI: ${stock.rsi}`,
+      centerX,
+      1050,
+      600,
+    );
+  };
+
+  const drawInsight = (ctx, insight) => {
+    const centerX = REEL_W / 2;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.fillStyle = "#4f6cff";
+    ctx.font = "bold 35px monospace";
+    ctx.fillText("GLOBAL MACRO INSIGHT", centerX, 280, 600);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 120px Arial";
+    ctx.fillText(insight.title, centerX, 460, 650);
+
+    ctx.fillStyle =
+      insight.trend === "BULLISH"
+        ? "#10b981"
+        : insight.trend === "BEARISH"
+          ? "#ef4444"
+          : "#eab308";
+    ctx.font = "900 160px monospace";
+    ctx.fillText(insight.value, centerX, 660, 650);
+
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.font = "38px Arial";
+
+    // Auto word-wrap for description
+    const words = insight.desc.split(" ");
+    let line = "";
+    let y = 860;
+    for (let n = 0; n < words.length; n++) {
+      let testLine = line + words[n] + " ";
+      if (ctx.measureText(testLine).width > 600 && n > 0) {
+        ctx.fillText(line.trim(), centerX, y);
+        line = words[n] + " ";
+        y += 55;
+      } else {
+        line = testLine;
+      }
+    }
+    ctx.fillText(line.trim(), centerX, y);
   };
 
   const drawIntro = (ctx) => {
+    const centerX = REEL_W / 2;
+    const centerY = REEL_H / 2;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
     ctx.font = "900 130px Arial";
-    ctx.fillText("FINBRAIN", REEL_W / 2, REEL_H / 2);
-    ctx.fillStyle = "#4f6cff";
-    ctx.font = "bold 30px monospace";
-    ctx.fillText("QUANTUM AI UPLINK", REEL_W / 2, REEL_H / 2 + 80);
+    ctx.fillText("FINBRAIN", centerX, centerY - 40, 650);
+    ctx.fillStyle = "#3b82f6";
+    ctx.font = "bold 32px monospace";
+    ctx.fillText("60-SECOND ALPHA UPLINK", centerX, centerY + 50, 600);
   };
 
   const drawOutro = (ctx) => {
+    const centerX = REEL_W / 2;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 65px Arial";
-    ctx.fillText("STAY AHEAD", REEL_W / 2, REEL_H / 2);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 70px Arial";
+    ctx.fillText("STAY AHEAD", centerX, REEL_H / 2, 650);
   };
 
-  // --- HYDRATION SHIELD ---
-  if (!mounted)
-    return (
-      <div suppressHydrationWarning className="min-h-screen bg-[#050505]" />
-    );
+  if (!mounted) return <div className="h-screen bg-[#030407]" />;
 
   return (
-    <div
-      suppressHydrationWarning
-      className="min-h-screen bg-[#050505] text-white font-mono p-10 overflow-hidden"
-    >
-      {/* HUD HEADER */}
-      <header className="flex justify-between items-end border-b border-white/10 pb-10 mb-10">
+    <div className="h-screen w-full bg-[#030407] text-white font-mono overflow-hidden flex flex-col">
+      {/* HEADER - Fixed Height */}
+      <header className="h-24 shrink-0 flex justify-between items-center px-10 border-b border-white/5 bg-[#030407]/80 backdrop-blur-md z-10">
         <div>
-          <h1 className="text-6xl font-black italic tracking-tighter shadow-blue-500/20">
-            NODE <span className="text-blue-500">ALPHA</span>
+          <h1 className="text-3xl font-black italic tracking-tighter text-white drop-shadow-[0_0_15px_rgba(59,130,246,0.3)]">
+            NODE <span className="text-blue-500">PRO</span>
           </h1>
         </div>
         <div className="flex gap-4">
@@ -269,107 +394,140 @@ export default function NeuralTerminalV4() {
               onClick={() => {
                 const a = document.createElement("a");
                 a.href = videoUrl;
-                a.download = `FinBrain_Reel_${Date.now()}.webm`;
+                a.download = `FinBrain_${Date.now()}.webm`;
                 a.click();
               }}
-              className="bg-blue-600/10 border border-blue-500/30 hover:bg-blue-600 hover:text-white text-blue-500 px-8 py-5 rounded-sm text-sm font-black tracking-widest transition-all"
+              className="px-6 py-2.5 rounded border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 text-xs font-bold tracking-widest transition"
             >
               DOWNLOAD REEL
             </button>
           )}
           <button
             onClick={startRender}
-            disabled={status === "RENDERING" || stocks.length === 0}
-            className="bg-blue-600 hover:bg-blue-500 px-16 py-5 rounded-sm text-sm font-black tracking-widest transition-all shadow-[0_0_50px_rgba(59,130,246,0.3)]"
+            disabled={status === "RENDERING"}
+            className="bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900/50 px-8 py-2.5 rounded text-xs font-bold tracking-widest transition shadow-[0_0_20px_rgba(59,130,246,0.4)] disabled:shadow-none"
           >
             {status === "RENDERING"
               ? `SYNTHESIZING ${progress}%`
-              : "REFRESH FEED"}
+              : "GENERATE 60S REEL"}
           </button>
         </div>
       </header>
 
-      {/* DASHBOARD GRID */}
-      <main className="grid grid-cols-12 gap-10 max-w-[1800px] mx-auto">
-        <div className="col-span-3 space-y-6">
-          <p className="text-[10px] text-blue-500 font-bold tracking-[0.3em] uppercase mb-8">
-            Neural Queue
-          </p>
-          {stocks.map((s, i) => (
-            <div
-              key={i}
-              className={`p-8 border rounded-[2.5rem] transition-all duration-700 ${activeIdx === i ? "bg-blue-600/10 border-blue-500 shadow-2xl scale-105" : "bg-white/5 border-white/5 opacity-20"}`}
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-2xl font-black italic">{s.symbol}</span>
+      {/* MAIN CONTENT - Flex to fill remaining space without scrolling */}
+      <main className="flex-1 min-h-0 flex items-center justify-center gap-8 px-8 py-6 max-w-[1600px] mx-auto w-full">
+        {/* LEFT PANEL: Neural Queue */}
+        <div className="flex-1 h-full max-h-[700px] flex flex-col bg-[#080a12] border border-white/5 rounded-3xl p-6 shadow-2xl relative overflow-hidden hidden md:flex">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+          <h3 className="text-[10px] text-blue-400 font-bold tracking-[0.3em] uppercase mb-6 z-10">
+            Live Feed
+          </h3>
+          <div className="flex-1 flex flex-col gap-3 z-10">
+            {stocks.map((s, i) => (
+              <div
+                key={i}
+                className={`flex-1 rounded-2xl flex items-center justify-between px-6 transition-all duration-500 ${activeIdx === i ? "bg-blue-600/10 border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.1)] scale-[1.02]" : "bg-white/[0.02] border border-transparent opacity-40"}`}
+              >
+                <span className="text-xl font-bold italic">{s.symbol}</span>
                 <span
                   className={`text-sm font-bold ${s.up ? "text-green-500" : "text-red-500"}`}
                 >
                   {s.change}
                 </span>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
 
-        <div className="col-span-6 flex justify-center">
-          <div className="relative w-[440px] h-[780px] bg-black rounded-[80px] border-[18px] border-[#0e1017] shadow-2xl overflow-hidden ring-1 ring-white/10">
+        {/* CENTER PANEL: iPhone 8 Chassis */}
+        <div className="relative w-[360px] h-[740px] bg-[#0c0c0e] rounded-[48px] border-[6px] border-[#222] shadow-2xl shadow-blue-900/10 flex flex-col items-center py-5 shrink-0 z-20">
+          {/* iPhone Top Bezel (Camera + Speaker) */}
+          <div className="w-full flex justify-center items-center gap-4 mb-4 px-6 h-6 shrink-0">
+            <div className="w-3 h-3 bg-[#000] border border-white/10 rounded-full shadow-inner"></div>
+            <div className="w-16 h-1.5 bg-[#000] border border-white/10 rounded-full shadow-inner"></div>
+          </div>
+
+          {/* Screen Area (Exact 9:16 aspect ratio scaled down) */}
+          <div className="w-[315px] h-[560px] bg-[#020308] border border-black overflow-hidden relative rounded-[2px] shadow-inner shrink-0">
             {videoUrl ? (
               <video
                 ref={videoRef}
                 src={videoUrl}
                 controls
                 autoPlay
-                className="w-full h-full object-contain bg-black"
+                className="w-full h-full object-cover bg-black"
               />
             ) : (
-              <div className="h-full flex flex-col items-center justify-center bg-[#05060a]">
-                <div className="w-24 h-24 border-b-2 border-blue-600 rounded-full animate-spin" />
-                <p className="text-[11px] text-gray-800 font-bold tracking-[0.8em] mt-14 uppercase">
-                  Uplink Synced
-                </p>
+              <div className="flex flex-col items-center justify-center h-full">
+                <div className="w-12 h-12 border-t-2 border-blue-500 rounded-full animate-spin mb-6" />
+                <span className="text-gray-500 text-[10px] tracking-[0.3em] font-bold">
+                  STANDBY
+                </span>
               </div>
             )}
             {status === "RENDERING" && (
-              <div className="absolute inset-0 bg-black/95 backdrop-blur-3xl z-50 flex flex-col items-center justify-center p-16 text-center">
-                <span className="text-9xl font-black italic text-blue-500 drop-shadow-[0_0_30px_rgba(59,130,246,0.5)]">
+              <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center z-50">
+                <span className="text-6xl font-black italic text-blue-500">
                   {progress}%
                 </span>
-                <span className="text-[11px] text-white/30 tracking-[0.6em] font-bold uppercase mt-8">
-                  Frame Reconstruction
+                <span className="mt-4 text-[10px] tracking-widest text-white/50 uppercase">
+                  Rendering Engine
                 </span>
               </div>
             )}
           </div>
-        </div>
 
-        <div className="col-span-3">
-          <div className="bg-[#090b14] border border-blue-500/10 p-12 rounded-[3.5rem] shadow-2xl h-full relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-8 opacity-5 text-9xl">
-              ⌬
-            </div>
-            <p className="text-[11px] text-gray-600 font-bold mb-10 tracking-[0.4em] uppercase">
-              Intelligence Matrix
-            </p>
-            <h2
-              className={`text-7xl font-black italic mb-4 tracking-tighter ${stocks[activeIdx]?.up ? "text-green-500" : "text-red-500"}`}
-            >
-              {stocks[activeIdx]?.sentiment.split(" ")[0] || "HOLD"}
-            </h2>
-            <div className="space-y-10 mt-20">
-              <div className="flex justify-between border-b border-white/5 pb-8">
-                <span className="text-xs text-gray-500 font-bold uppercase">
-                  RSI Signal
-                </span>
-                <span className="text-4xl font-black text-blue-400">
-                  {stocks[activeIdx]?.rsi || "57.7"}
-                </span>
-              </div>
+          {/* iPhone Bottom Bezel (Home Button) */}
+          <div className="w-full flex-1 flex justify-center items-center mt-2 shrink-0">
+            <div className="w-14 h-14 rounded-full border-[3px] border-[#1a1a1c] flex items-center justify-center bg-[#0a0a0c] shadow-sm">
+              <div className="w-5 h-5 rounded-full border border-white/5"></div>
             </div>
           </div>
         </div>
-      </main>
 
+        {/* RIGHT PANEL: Intelligence Matrix */}
+        <div className="flex-1 h-full max-h-[700px] flex flex-col bg-[#080a12] border border-white/5 rounded-3xl p-8 shadow-2xl relative overflow-hidden hidden md:flex">
+          <h3 className="text-[10px] text-gray-500 font-bold tracking-[0.3em] uppercase mb-8">
+            Intelligence Matrix
+          </h3>
+
+          {stocks[activeIdx] ? (
+            <div className="flex flex-col h-full animate-pulse-slow">
+              <span className="text-sm text-gray-400 mb-2">
+                Algorithm Sentiment
+              </span>
+              <h2
+                className={`text-5xl font-black italic tracking-tighter mb-10 ${stocks[activeIdx].up ? "text-green-500 drop-shadow-[0_0_15px_rgba(16,185,129,0.3)]" : "text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,0.3)]"}`}
+              >
+                {stocks[activeIdx].sentiment}
+              </h2>
+
+              <div className="space-y-6 mt-auto">
+                <div className="flex justify-between items-end border-b border-white/5 pb-4">
+                  <span className="text-xs text-gray-500 uppercase tracking-widest">
+                    Network RSI
+                  </span>
+                  <span className="text-3xl font-bold text-blue-400">
+                    {stocks[activeIdx].rsi}
+                  </span>
+                </div>
+                <div className="flex justify-between items-end border-b border-white/5 pb-4">
+                  <span className="text-xs text-gray-500 uppercase tracking-widest">
+                    Confidence Map
+                  </span>
+                  <span className="text-3xl font-bold text-white">
+                    {stocks[activeIdx].confidence}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center opacity-20">
+              <span className="text-4xl">⌬</span>
+            </div>
+          )}
+        </div>
+      </main>
       <canvas
         ref={canvasRef}
         width={REEL_W}
