@@ -2,8 +2,6 @@ Here’s a clean, professional, copy-paste ready README that will make your proj
 
 ⸻
 
-:::writing{variant=“standard” id=“84217”}
-
 🚀 AlphaSense AI
 
 AI for the Indian Investor 🇮🇳📈
